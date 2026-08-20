@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A Fallback Title</title>
+    <meta property="og:title" content="A Metadata Title" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Article",
+        "headline": "A Practical Article About Translation",
+        "author": { "@type": "Person", "name": "Jane Doe" },
+        "inLanguage": "en"
+      }
+    </script>
+  </head>
+  <body>
+    <nav>Home · Latest · Newsletter</nav>
+    <article>
+      <h1>A Practical Article About Translation</h1>
+      <p>
+        Reading a long English article can be difficult when the useful ideas are separated from navigation,
+        promotional text, and unrelated recommendations. A focused reader should preserve the natural sequence
+        of paragraphs while removing distracting content from the final result.
+      </p>
+      <p>
+        This second paragraph provides enough meaningful context for the article parser to identify a coherent
+        main body. It also verifies that the resulting Markdown remains useful as a structured input for a
+        translation model rather than a flattened copy of the entire web page.
+      </p>
+      <img alt="Translation illustration" data-src="/images/translation.png" />
+      <p>Continue with one final paragraph after the image so that image order is preserved in the extracted Markdown.</p>
+    </article>
+    <footer>Copyright Example</footer>
+  </body>
+</html>

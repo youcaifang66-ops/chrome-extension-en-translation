@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Deploying a Service Safely</title>
+    <meta name="author" content="Documentation Team" />
+  </head>
+  <body>
+    <aside>Version selector and table of contents</aside>
+    <main>
+      <h1>Deploying a Service Safely</h1>
+      <p>Deployments should begin with a reversible release plan and a clear owner for monitoring. Record the expected behavior before rollout so that a regression can be recognized quickly.</p>
+      <h2>Verify the release</h2>
+      <p>After deployment, check the health endpoint, a representative user journey, and error-rate dashboards. If any result differs from the expected baseline, stop the rollout and restore the previous version.</p>
+      <img alt="Deployment checklist" srcset="/images/deploy-checklist.png 2x" />
+    </main>
+  </body>
+</html>
