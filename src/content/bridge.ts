@@ -1,21 +1,37 @@
 import { extractCurrentPage } from './index';
 import { parseExtensionMessage } from '../shared/messages';
 
-const bridgeKey = '__enTranslateExtractionBridgeInstalled__';
-const bridgeScope = globalThis as typeof globalThis & Record<string, boolean | undefined>;
+const handleExtractionMessage: Parameters<typeof chrome.runtime.onMessage.addListener>[0] = (
+  message: unknown,
+  _sender,
+  sendResponse,
+) => {
+  let parsed;
+  try {
+    parsed = parseExtensionMessage(message);
+  } catch {
+    return false;
+  }
 
-if (!bridgeScope[bridgeKey]) {
-  bridgeScope[bridgeKey] = true;
+  if (parsed.type === 'extraction/ping') {
+    sendResponse({ ok: true });
+    return false;
+  }
 
-  chrome.runtime.onMessage.addListener((message: unknown) => {
-    const parsed = parseExtensionMessage(message);
-    if (parsed.type !== 'extraction/start') {
-      return undefined;
-    }
+  if (parsed.type !== 'extraction/start') {
+    return false;
+  }
 
-    const result = extractCurrentPage();
-    return result.ok
+  const result = extractCurrentPage();
+  sendResponse(
+    result.ok
       ? { ok: true, article: result.article }
-      : { ok: false, reason: result.reason };
-  });
+      : { ok: false, reason: result.reason },
+  );
+  return false;
+};
+
+export function onExecute(): void {
+  chrome.runtime.onMessage.removeListener(handleExtractionMessage);
+  chrome.runtime.onMessage.addListener(handleExtractionMessage);
 }

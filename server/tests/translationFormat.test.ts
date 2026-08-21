@@ -65,4 +65,41 @@ describe('translation format constraints', () => {
       ),
     ).toThrow(TranslationFormatError);
   });
+
+  it('rejects a translation that changes the author header', () => {
+    expect(() =>
+      createLatestTranslation(
+        `# 一篇文章
+
+> **作者**: 其他作者
+> **原文链接**：https://example.com/article
+
+中文正文
+
+![封面](https://example.com/cover.png)`,
+        article,
+      ),
+    ).toThrow(TranslationFormatError);
+  });
+
+  it('requires every repeated image and inline link occurrence to be preserved', () => {
+    const articleWithRepeatedResources = {
+      ...article,
+      bodyMarkdown:
+        '[参考资料](https://example.com/reference)\n\n![第一张](https://example.com/shared.png)\n\n![第二张](https://example.com/shared.png)',
+      imageCount: 2,
+    };
+    const incompleteTranslation = `# 一篇文章
+
+> **作者**: Jane Doe
+> **原文链接**：https://example.com/article
+
+中文正文
+
+![仅保留一张](https://example.com/shared.png)`;
+
+    expect(() => createLatestTranslation(incompleteTranslation, articleWithRepeatedResources)).toThrow(
+      TranslationFormatError,
+    );
+  });
 });

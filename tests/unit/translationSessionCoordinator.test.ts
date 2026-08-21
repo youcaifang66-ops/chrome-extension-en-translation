@@ -79,6 +79,7 @@ describe('translation session coordinator', () => {
     expect(localStore.values[LATEST_TRANSLATION_KEY]).toEqual(latest);
     expect(sessionStore.values[ACTIVE_TRANSLATION_SESSION_KEY]).toBeUndefined();
     expect(messages.map((message) => message.type)).toEqual([
+      'translation/state',
       'extraction/progress',
       'extraction/progress',
       'extraction/completed',
@@ -96,7 +97,7 @@ describe('translation session coordinator', () => {
         yield { type: 'translation/failed' as const, error: createUserFacingError('translation-unavailable') };
       },
     };
-    const { coordinator, localStore, messages } = createCoordinator(gatewayClient, existingStore);
+    const { coordinator, localStore, messages, sessionStore } = createCoordinator(gatewayClient, existingStore);
 
     await coordinator.start(9);
 
@@ -105,6 +106,11 @@ describe('translation session coordinator', () => {
       type: 'translation/failed',
       payload: { error: { code: 'translation-unavailable' } },
     });
+    await expect(coordinator.restoreState()).resolves.toMatchObject({
+      session: { status: 'failed', error: { code: 'translation-unavailable' } },
+      result: latest,
+    });
+    expect(sessionStore.values[ACTIVE_TRANSLATION_SESSION_KEY]).toMatchObject({ status: 'failed' });
   });
 
   it('cancels an active stream without overwriting the previous successful result', async () => {
@@ -196,6 +202,27 @@ describe('translation session coordinator', () => {
       status: 'failed',
       error: { code: 'unknown-error' },
     });
+    expect(sessionStore.values[ACTIVE_TRANSLATION_SESSION_KEY]).toMatchObject({
+      status: 'failed',
+      error: { code: 'unknown-error' },
+    });
+  });
+
+  it('discards invalid persisted state instead of exposing unvalidated data', async () => {
+    const sessionStore = new MemoryStore();
+    sessionStore.values[ACTIVE_TRANSLATION_SESSION_KEY] = { sessionId: '', status: 'invalid' };
+    const localStore = new MemoryStore();
+    localStore.values[LATEST_TRANSLATION_KEY] = { status: 'completed', translatedMarkdown: '' };
+    const coordinator = new TranslationSessionCoordinator({
+      contentExtractor: { extract: async () => article },
+      gatewayClient: { async *stream() {} },
+      localStore,
+      sessionStore,
+      broadcast: () => undefined,
+    });
+
+    await expect(coordinator.restoreState()).resolves.toEqual({ session: null, result: null });
     expect(sessionStore.values[ACTIVE_TRANSLATION_SESSION_KEY]).toBeUndefined();
+    expect(localStore.values[LATEST_TRANSLATION_KEY]).toBeUndefined();
   });
 });

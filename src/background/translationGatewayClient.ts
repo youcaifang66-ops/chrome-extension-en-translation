@@ -93,11 +93,11 @@ async function* readSseEvents(response: Response): AsyncIterable<GatewayStreamEv
     const { done, value } = await reader.read();
     pending += decoder.decode(value, { stream: !done });
 
-    let boundary = pending.indexOf('\n\n');
-    while (boundary >= 0) {
-      const block = pending.slice(0, boundary);
-      pending = pending.slice(boundary + 2);
-      boundary = pending.indexOf('\n\n');
+    let boundary = pending.match(/\r?\n\r?\n/);
+    while (boundary?.index !== undefined) {
+      const block = pending.slice(0, boundary.index);
+      pending = pending.slice(boundary.index + boundary[0].length);
+      boundary = pending.match(/\r?\n\r?\n/);
 
       const event = block.match(/^event:\s*(.+)$/m)?.[1]?.trim();
       const dataLine = block.match(/^data:\s*(.+)$/m)?.[1];

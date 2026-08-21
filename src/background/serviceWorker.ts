@@ -14,9 +14,9 @@ const coordinator = new TranslationSessionCoordinator({
   },
 });
 
-chrome.runtime.onInstalled.addListener(() => {
-  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
-});
+void chrome.sidePanel
+  .setPanelBehavior({ openPanelOnActionClick: true })
+  .catch(() => undefined);
 
 chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
   return routeExtensionMessage(coordinator, message, sendResponse) || undefined;

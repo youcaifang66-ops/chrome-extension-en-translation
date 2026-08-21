@@ -8,9 +8,9 @@ import {
   type KeyValueStore,
 } from '../../src/background/translationSessionCoordinator';
 import type { TranslationGatewayClient } from '../../src/background/translationGatewayClient';
-import { openTranslationSidePanel } from '../../src/popup/popupState';
 import { createMarkdownBlob } from '../../src/sidepanel/markdownDownload';
 import { getSidepanelViewModelFromTranslationState } from '../../src/sidepanel/sidepanelState';
+import { requestTranslationForActiveTab } from '../../src/sidepanel/useTranslationState';
 import { createUserFacingError, type ExtensionMessage, type LatestTranslation } from '../../src/shared';
 
 const article = {
@@ -55,7 +55,7 @@ describe('translation main flow integration', () => {
     vi.unstubAllGlobals();
   });
 
-  it('runs toolbar start through the worker and exposes an identical persisted Markdown download', async () => {
+  it('runs side panel start through the worker and exposes an identical persisted Markdown download', async () => {
     const localStore = new MemoryStore();
     const sessionStore = new MemoryStore();
     const messages: ExtensionMessage[] = [];
@@ -85,10 +85,10 @@ describe('translation main flow integration', () => {
       now: () => '2026-08-21T08:00:00.000Z',
     });
 
-    const sidePanelOpen = vi.fn<() => Promise<void>>().mockResolvedValue();
+    const queryTabs = vi.fn().mockResolvedValue([{ id: 9 }]);
     const sentMessages: unknown[] = [];
     vi.stubGlobal('chrome', {
-      sidePanel: { open: sidePanelOpen },
+      tabs: { query: queryTabs },
       runtime: {
         sendMessage: async (message: unknown) => {
           sentMessages.push(message);
@@ -97,13 +97,13 @@ describe('translation main flow integration', () => {
       },
     });
 
-    await openTranslationSidePanel(9);
+    await requestTranslationForActiveTab();
     await completed;
 
     const saved = localStore.values[LATEST_TRANSLATION_KEY] as LatestTranslation;
     const viewModel = getSidepanelViewModelFromTranslationState(null, saved, null);
 
-    expect(sidePanelOpen).toHaveBeenCalledWith({ tabId: 9 });
+    expect(queryTabs).toHaveBeenCalledWith({ active: true, currentWindow: true });
     expect(sentMessages).toEqual([{ type: 'translation/start', payload: { tabId: 9 } }]);
     expect(messages.map((message) => message.type)).toContain('extraction/completed');
     expect(messages.map((message) => message.type)).toContain('translation/delta');

@@ -30,5 +30,5 @@ export function downloadLatestTranslation(result: LatestTranslation): void {
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(downloadUrl);
+  window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
 }

@@ -1,5 +1,7 @@
 import {
   createUserFacingError,
+  LatestTranslationSchema,
+  TranslationSessionSchema,
   type ExtractedArticle,
   type ExtensionMessage,
   type LatestTranslation,
@@ -37,8 +39,11 @@ export interface RestoredTranslationState {
 }
 
 export class ContentExtractionError extends Error {
-  constructor(readonly reason: 'invalid-page-url' | 'article-not-found') {
-    super('Article extraction was not completed.');
+  constructor(
+    readonly reason: 'invalid-page-url' | 'article-not-found' | 'bridge-unavailable',
+    options?: ErrorOptions,
+  ) {
+    super('Article extraction was not completed.', options);
     this.name = 'ContentExtractionError';
   }
 }
@@ -58,7 +63,7 @@ export class TranslationSessionCoordinator {
   }
 
   async start(tabId: number): Promise<void> {
-    const existing = await this.options.sessionStore.get<TranslationSession>(ACTIVE_TRANSLATION_SESSION_KEY);
+    const existing = await this.readStoredSession();
     if (existing && this.activeSessions.has(existing.sessionId)) {
       return;
     }
@@ -76,6 +81,11 @@ export class TranslationSessionCoordinator {
     const abortController = new AbortController();
     this.activeSessions.set(sessionId, abortController);
     await this.persistSession(session);
+    const latestResult = await this.readLatestResult();
+    this.options.broadcast({
+      type: 'translation/state',
+      payload: { session, result: latestResult ?? null },
+    });
     this.options.broadcast({ type: 'extraction/progress', payload: { sessionId, phase: 'starting' } });
 
     try {
@@ -103,7 +113,13 @@ export class TranslationSessionCoordinator {
       const userFacingError = isAbortError(error)
         ? createUserFacingError('translation-cancelled')
         : error instanceof ContentExtractionError
-          ? createUserFacingError(error.reason === 'article-not-found' ? 'article-not-found' : 'unsupported-page')
+          ? createUserFacingError(
+              error.reason === 'article-not-found'
+                ? 'article-not-found'
+                : error.reason === 'bridge-unavailable'
+                  ? 'extraction-unavailable'
+                  : 'unsupported-page',
+            )
           : createUserFacingError('translation-unavailable');
       await this.fail(sessionId, userFacingError);
     }
@@ -121,20 +137,25 @@ export class TranslationSessionCoordinator {
 
   async restoreState(): Promise<RestoredTranslationState> {
     const [storedSession, result] = await Promise.all([
-      this.options.sessionStore.get<TranslationSession>(ACTIVE_TRANSLATION_SESSION_KEY),
-      this.options.localStore.get<LatestTranslation>(LATEST_TRANSLATION_KEY),
+      this.readStoredSession(),
+      this.readLatestResult(),
     ]);
 
+    if (storedSession && ['failed', 'cancelled'].includes(storedSession.status)) {
+      return { session: storedSession, result: result ?? null };
+    }
+
     if (storedSession && !this.activeSessions.has(storedSession.sessionId)) {
-      await this.options.sessionStore.remove(ACTIVE_TRANSLATION_SESSION_KEY);
+      const failedSession: TranslationSession = {
+        ...storedSession,
+        status: 'failed',
+        error: createUserFacingError('unknown-error'),
+        updatedAt: this.now(),
+      };
+      await this.persistSession(failedSession);
       return {
         result: result ?? null,
-        session: {
-          ...storedSession,
-          status: 'failed',
-          error: createUserFacingError('unknown-error'),
-          updatedAt: this.now(),
-        },
+        session: failedSession,
       };
     }
 
@@ -183,8 +204,24 @@ export class TranslationSessionCoordinator {
       return;
     }
 
+    const current = await this.readStoredSession();
     this.activeSessions.delete(sessionId);
-    await this.options.sessionStore.remove(ACTIVE_TRANSLATION_SESSION_KEY);
+    if (error.code === 'translation-cancelled' || current?.sessionId !== sessionId) {
+      await this.options.sessionStore.remove(ACTIVE_TRANSLATION_SESSION_KEY);
+    } else {
+      const failedSession: TranslationSession = {
+        ...current,
+        status: 'failed',
+        error,
+        updatedAt: this.now(),
+      };
+      await this.persistSession(failedSession);
+      const latestResult = await this.readLatestResult();
+      this.options.broadcast({
+        type: 'translation/state',
+        payload: { session: failedSession, result: latestResult ?? null },
+      });
+    }
     this.options.broadcast({ type: 'translation/failed', payload: { sessionId, error } });
   }
 
@@ -199,5 +236,35 @@ export class TranslationSessionCoordinator {
 
   private async persistSession(session: TranslationSession): Promise<void> {
     await this.options.sessionStore.set({ [ACTIVE_TRANSLATION_SESSION_KEY]: session });
+  }
+
+  private async readStoredSession(): Promise<TranslationSession | undefined> {
+    const value = await this.options.sessionStore.get<unknown>(ACTIVE_TRANSLATION_SESSION_KEY);
+    if (value === undefined) {
+      return undefined;
+    }
+
+    const parsed = TranslationSessionSchema.safeParse(value);
+    if (!parsed.success) {
+      await this.options.sessionStore.remove(ACTIVE_TRANSLATION_SESSION_KEY);
+      return undefined;
+    }
+
+    return parsed.data;
+  }
+
+  private async readLatestResult(): Promise<LatestTranslation | undefined> {
+    const value = await this.options.localStore.get<unknown>(LATEST_TRANSLATION_KEY);
+    if (value === undefined) {
+      return undefined;
+    }
+
+    const parsed = LatestTranslationSchema.safeParse(value);
+    if (!parsed.success) {
+      await this.options.localStore.remove(LATEST_TRANSLATION_KEY);
+      return undefined;
+    }
+
+    return parsed.data;
   }
 }

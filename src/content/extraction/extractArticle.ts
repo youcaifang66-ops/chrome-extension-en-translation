@@ -5,6 +5,7 @@ import { ExtractedArticleSchema, type ExtractedArticle } from '../../shared/arti
 
 const MIN_ARTICLE_TEXT_LENGTH = 140;
 const IMAGE_SOURCE_ATTRIBUTES = ['data-src', 'data-original', 'data-lazy-src', 'src'];
+const IMAGE_SOURCE_SET_ATTRIBUTES = ['data-srcset', 'srcset'];
 const CONTENT_REMOVAL_SELECTOR = [
   'script',
   'style',
@@ -133,8 +134,7 @@ function collectMetadata(document: Document): PageMetadata {
   return {
     title:
       jsonLdTitle ??
-      getMetaContent(document, ['meta[property="og:title"]', 'meta[name="twitter:title"]']) ??
-      getStringValue(document.title),
+      getMetaContent(document, ['meta[property="og:title"]', 'meta[name="twitter:title"]']),
     author:
       jsonLdAuthor ??
       getMetaContent(document, ['meta[name="author"]', 'meta[property="article:author"]']) ??
@@ -146,6 +146,12 @@ function collectMetadata(document: Document): PageMetadata {
   };
 }
 
+function getSemanticHeading(document: Document): string | undefined {
+  return getStringValue(
+    document.querySelector('article h1, main h1, [role="main"] h1, h1')?.textContent,
+  );
+}
+
 function getImageSource(image: HTMLImageElement): string | undefined {
   for (const attribute of IMAGE_SOURCE_ATTRIBUTES) {
     const value = image.getAttribute(attribute);
@@ -154,8 +160,15 @@ function getImageSource(image: HTMLImageElement): string | undefined {
     }
   }
 
-  const srcSet = image.getAttribute('srcset');
-  return srcSet?.split(',')[0]?.trim().split(/\s+/)[0];
+  for (const attribute of IMAGE_SOURCE_SET_ATTRIBUTES) {
+    const sourceSet = image.getAttribute(attribute);
+    const firstSource = sourceSet?.split(',')[0]?.trim().split(/\s+/)[0];
+    if (firstSource) {
+      return firstSource;
+    }
+  }
+
+  return undefined;
 }
 
 function normalizeContentUrls(element: ParentNode, pageUrl: string): void {
@@ -294,6 +307,7 @@ export function extractArticle(document: Document, pageUrl: string): ArticleExtr
   }
 
   const metadata = collectMetadata(document);
+  const semanticHeading = getSemanticHeading(document);
   const candidate = getContentCandidate(document, sourceUrl);
   if (!candidate) {
     return { ok: false, reason: 'article-not-found' };
@@ -307,7 +321,12 @@ export function extractArticle(document: Document, pageUrl: string): ArticleExtr
 
   const heading = cleanedContent.querySelector('h1')?.textContent;
   const article = ExtractedArticleSchema.parse({
-    title: metadata.title ?? getStringValue(heading) ?? 'Untitled article',
+    title:
+      metadata.title ??
+      getStringValue(heading) ??
+      semanticHeading ??
+      getStringValue(document.title) ??
+      'Untitled article',
     author: metadata.author ?? '未知',
     sourceUrl,
     sourceLanguage: metadata.language ?? 'en',

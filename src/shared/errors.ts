@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const TranslationErrorCodeSchema = z.enum([
   'unsupported-page',
   'article-not-found',
+  'extraction-unavailable',
   'translation-unavailable',
   'invalid-translation-format',
   'translation-cancelled',
@@ -25,6 +26,10 @@ const ERROR_MESSAGES: Record<TranslationErrorCode, Omit<UserFacingError, 'code'>
   },
   'article-not-found': {
     message: '未识别到可翻译的文章正文，请打开一篇英文文章后重试。',
+    retryable: true,
+  },
+  'extraction-unavailable': {
+    message: '暂时无法读取当前网页，请刷新页面后重试。',
     retryable: true,
   },
   'translation-unavailable': {

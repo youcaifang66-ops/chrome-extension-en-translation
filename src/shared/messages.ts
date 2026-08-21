@@ -9,6 +9,10 @@ const sessionIdSchema = z.string().trim().min(1);
 
 export const ExtensionMessageSchema = z.discriminatedUnion('type', [
   z.object({
+    type: z.literal('extraction/ping'),
+    payload: z.object({}),
+  }),
+  z.object({
     type: z.literal('extraction/start'),
     payload: z.object({
       sessionId: sessionIdSchema,

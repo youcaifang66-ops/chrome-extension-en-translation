@@ -3,16 +3,16 @@ import { defineManifest } from '@crxjs/vite-plugin';
 import {
   EXTENSION_PAGE_CSP,
   EXTENSION_PERMISSIONS,
-  GATEWAY_HOST_PERMISSIONS,
+  EXTENSION_HOST_PERMISSIONS,
 } from './security';
 
 export default defineManifest({
   manifest_version: 3,
   name: 'EN Translate',
   description: 'Translate the main content of the current English article into Chinese.',
-  version: '0.1.0',
+  version: '1.0.0',
   action: {
-    default_popup: 'src/popup/index.html',
+    default_title: '打开 EN Translate',
   },
   background: {
     service_worker: 'src/background/serviceWorker.ts',
@@ -25,5 +25,5 @@ export default defineManifest({
     extension_pages: EXTENSION_PAGE_CSP,
   },
   permissions: EXTENSION_PERMISSIONS,
-  host_permissions: GATEWAY_HOST_PERMISSIONS,
+  host_permissions: EXTENSION_HOST_PERMISSIONS,
 });

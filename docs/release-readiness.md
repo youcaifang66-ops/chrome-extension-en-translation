@@ -5,6 +5,7 @@
 ## 已完成的自动化验收
 
 - Manifest V3 仅声明 `activeTab`、`scripting`、`storage` 与 `sidePanel` 权限；网关访问仅限本地开发地址 `http://127.0.0.1:8787/*`。
+- Manifest 的工具栏 `action` 不包含 `default_popup`；点击扩展图标直接打开或聚焦全高 Side Panel。
 - 扩展页面 CSP 为 `script-src 'self'; object-src 'self';`。
 - 模型 API Key 仅从服务端环境变量读取；构建产物已扫描，未发现 `TRANSLATION_API_KEY` 或测试密钥文本。
 - 正文和图片 URL 仅接受 HTTP(S) 协议；`javascript:`、`data:` 等不可信图片地址会被剔除。
@@ -22,5 +23,5 @@
 ## 发布前仍需人工验收
 
 - 在 `server/.env` 中配置 Qwen 兼容网关、模型、API Key 及实际扩展 Origin。
-- 在 Chrome 开发者模式加载 `dist`，使用至少一个可公开访问的英文文章完成“提取 → 流式翻译 → 重开侧栏 → 下载”的冒烟测试。
+- 在 Chrome 开发者模式加载 `dist`，确认点击扩展图标不出现 popup、侧栏占满可用高度，并使用至少一个可公开访问的英文文章完成“侧栏启动 → 提取 → 流式翻译 → 重开侧栏 → 下载”的冒烟测试。
 - 检查扩展 Service Worker、侧栏和目标网页控制台没有错误，并人工确认下载文件中的图片 Markdown 与侧栏结果一致。

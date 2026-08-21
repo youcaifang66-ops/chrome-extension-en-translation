@@ -58,6 +58,29 @@ describe('Translation Gateway skeleton', () => {
 
     expect(response.statusCode).toBe(403);
     expect(response.json().code).toBe('source-not-allowed');
+    expect(response.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('returns restricted CORS headers for the configured extension origin', async () => {
+    const app = createGatewayApp({ config });
+    apps.push(app);
+
+    const response = await app.inject({
+      method: 'OPTIONS',
+      url: '/v1/translations/stream',
+      headers: {
+        origin: allowedOrigin,
+        'access-control-request-method': 'POST',
+        'access-control-request-private-network': 'true',
+      },
+    });
+
+    expect(response.statusCode).toBe(204);
+    expect(response.headers['access-control-allow-origin']).toBe(allowedOrigin);
+    expect(response.headers['access-control-allow-methods']).toContain('POST');
+    expect(response.headers['access-control-allow-headers']).toContain('Content-Type');
+    expect(response.headers['access-control-allow-private-network']).toBe('true');
+    expect(response.headers.vary).toBe('Origin');
   });
 
   it('rejects a request that does not match the article contract', async () => {
@@ -110,6 +133,8 @@ describe('Translation Gateway skeleton', () => {
     });
 
     expect(response.statusCode).toBe(200);
+    expect(response.headers['access-control-allow-origin']).toBe(allowedOrigin);
+    expect(response.headers['access-control-allow-private-network']).toBe('true');
     expect(response.body).toContain('event: translation/started');
     expect(response.body).toContain('event: translation/delta');
     expect(response.body).toContain('event: translation/completed');

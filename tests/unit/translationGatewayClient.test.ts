@@ -22,6 +22,14 @@ async function consumeStream(stream: AsyncIterable<unknown>): Promise<void> {
   }
 }
 
+async function collectStream<T>(stream: AsyncIterable<T>): Promise<T[]> {
+  const events: T[] = [];
+  for await (const event of stream) {
+    events.push(event);
+  }
+  return events;
+}
+
 describe('translation gateway client', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -44,6 +52,31 @@ describe('translation gateway client', () => {
     await expect(consumeStream(client.stream(article, new AbortController().signal))).rejects.toBeInstanceOf(
       TranslationGatewayTimeoutError,
     );
+  });
+
+  it('parses ordered SSE events with standard CRLF line endings', async () => {
+    const result = {
+      formatVersion: 1,
+      title: '实用文章',
+      author: 'Jane Doe',
+      sourceUrl: article.sourceUrl,
+      translatedMarkdown: '# 实用文章\n\n> **作者**: Jane Doe\n> **原文链接**：https://example.com/article\n\n正文',
+      completedAt: '2026-08-21T08:00:00.000Z',
+      status: 'completed',
+    };
+    const body = [
+      'event: translation/started\r\ndata: {}\r\n\r\n',
+      'event: translation/delta\r\ndata: {"delta":"# 实用文章"}\r\n\r\n',
+      `event: translation/completed\r\ndata: ${JSON.stringify({ result })}\r\n\r\n`,
+    ].join('');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(body, { status: 200 })));
+    const client = createTranslationGatewayClient('https://gateway.example.test/stream');
+
+    await expect(collectStream(client.stream(article, new AbortController().signal))).resolves.toEqual([
+      { type: 'translation/started' },
+      { type: 'translation/delta', delta: '# 实用文章' },
+      { type: 'translation/completed', result },
+    ]);
   });
 
   it('keeps user cancellation distinct from a gateway timeout', async () => {

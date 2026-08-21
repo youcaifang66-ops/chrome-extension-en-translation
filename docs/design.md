@@ -20,7 +20,7 @@
                    │ 内容脚本：提取与规范化
                    ▼
 ┌──────────── Chrome Extension（Manifest V3） ────────────┐
-│ React 结果侧栏  ◀── 长连接消息 ──▶  Service Worker       │
+│ React 全高侧栏  ◀── 运行时消息 ──▶  Service Worker       │
 │  - 操作状态、打字机展示、md-wx 渲染       - 会话编排      │
 │  - 最近一次结果                           - 存储协调      │
 │                    ▲                       │              │
@@ -50,9 +50,11 @@
 
 ### 2.2 交互载体
 
-采用 Chrome Side Panel 作为主要阅读和结果展示界面：它可与原网页并排显示，适合长篇文章和流式输出。浏览器工具栏入口仅用于打开侧栏或触发当前页翻译。若当前 Chrome 环境不支持侧栏，则以独立扩展结果页作为等效降级界面；两者复用同一 React 应用与状态模型。
+采用 Chrome Side Panel 作为唯一扩展工作界面：它与原网页并排显示，适合长篇文章和流式输出。Manifest 的 `action` 不声明 `default_popup`；Service Worker 通过 `chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })` 将工具栏图标配置为直接打开或聚焦侧栏。侧栏使用 `side_panel.default_path` 指向统一的 React 页面。[Chrome Side Panel API 文档](https://developer.chrome.com/docs/extensions/reference/api/sidePanel)
 
-扩展内部的跨上下文通信使用 Chrome 的消息机制：一次性命令用于“开始、取消、读取最近结果”，会话期间使用长连接端口传递提取进度、翻译增量和最终状态。该模式符合 Manifest V3 中内容脚本、扩展页面和 Service Worker 之间的通信模型。[Chrome 扩展消息传递文档](https://developer.chrome.com/docs/extensions/develop/concepts/messaging)
+侧栏根容器占满浏览器可用内容高度，中间译文区域独立滚动，顶部栏、操作栏和底部状态栏保持在当前视口。侧栏默认通常显示在右侧，但具体左右位置由 Chrome 和用户偏好决定，扩展不强制覆盖用户设置。首次打开且没有最近结果时，侧栏自身提供“翻译当前页面”主操作；翻译状态、失败重试、最近结果和下载均留在同一界面。
+
+扩展内部的跨上下文通信使用 Chrome 的运行时消息机制：一次性命令用于“开始、取消、读取状态”，提取进度、翻译增量和最终状态按会话 ID 广播给侧栏。该模式符合 Manifest V3 中内容脚本、扩展页面和 Service Worker 之间的通信模型。[Chrome 扩展消息传递文档](https://developer.chrome.com/docs/extensions/develop/concepts/messaging)
 
 ## 3. 关键方案：正文内容提取
 
@@ -225,6 +227,8 @@ chrome-extension-en-translation/
 ### 9.2 React 与 UI 规范
 
 - 组件只负责呈现和交互；会话状态、存储访问和 Chrome 消息访问通过领域 Hook/服务层封装。
+- Side Panel 是唯一 UI 挂载点；不得重新引入工具栏 popup 承载入口状态或翻译内容。
+- 页面根容器保持全高，长篇 Markdown 只在译文内容区滚动，避免操作栏和状态栏随正文移出视口。
 - 不将长篇 Markdown 拆入多个组件状态；以单一累计字符串作为渲染源，避免流式内容乱序。
 - `md-wx` 是翻译正文的唯一 Markdown 渲染路径；新增 Markdown 渲染器须先经过架构决策。
 - 不使用未经审查的原始 HTML 注入 UI；外部 URL 必须经协议和来源校验后才可作为链接或图片使用。
@@ -241,10 +245,12 @@ chrome-extension-en-translation/
 
 ### 10.1 最小权限原则
 
-- 使用 `activeTab` 支持用户显式操作的当前页访问。
+- 由于 Side Panel 会跨页面导航持续开启，使用 `http://*/*` 和 `https://*/*` 主机权限读取用户主动发起翻译的当前普通网页。
+- 不申请 `chrome://` 页面或本地文件访问；只在用户点击翻译时执行正文提取。
 - 使用 `scripting` 在获得当前页授权后注入内容脚本。
 - 使用 `storage` 保存会话恢复状态和最近一次结果。
 - 使用 `sidePanel` 提供长文阅读界面。
+- 工具栏 `action` 仅用于直接打开或聚焦 Side Panel，不声明 `default_popup`。
 - 网关域名通过最小化 host permissions 或 CSP 连接白名单声明；不请求不必要的全站永久读取权限。
 
 ### 10.2 数据流保护

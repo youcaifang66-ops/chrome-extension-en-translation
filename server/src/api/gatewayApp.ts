@@ -33,6 +33,31 @@ export function createGatewayApp({ config, translationProvider }: GatewayAppOpti
     logger: false,
   });
 
+  app.addHook('onRequest', async (request, reply) => {
+    const origin = request.headers.origin;
+    if (!isAllowedOrigin(origin, config)) {
+      return;
+    }
+
+    reply
+      .header('Access-Control-Allow-Origin', origin)
+      .header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+      .header('Access-Control-Allow-Headers', 'Content-Type')
+      .header('Access-Control-Allow-Private-Network', 'true')
+      .header('Vary', 'Origin');
+  });
+
+  app.options('*', async (request, reply) => {
+    if (!isAllowedOrigin(request.headers.origin, config)) {
+      return reply.code(403).send({
+        code: 'source-not-allowed',
+        message: 'Request source is not allowed.',
+      });
+    }
+
+    return reply.code(204).send();
+  });
+
   app.get('/health', async () => ({
     status: 'ok',
     providerConfigured: isProviderConfigured(config),
@@ -75,9 +100,12 @@ export function createGatewayApp({ config, translationProvider }: GatewayAppOpti
 
     reply.hijack();
     reply.raw.writeHead(200, {
+      'Access-Control-Allow-Origin': request.headers.origin,
+      'Access-Control-Allow-Private-Network': 'true',
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
       'Content-Type': 'text/event-stream; charset=utf-8',
+      Vary: 'Origin',
     });
 
     try {

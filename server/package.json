@@ -1,14 +1,14 @@
 {
   "name": "@en-translate/gateway",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "build": "tsc --project tsconfig.json",
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "lint": "eslint src tests --max-warnings=0",
     "test": "vitest run",
-    "start": "node dist/server/src/index.js"
+    "start": "node --env-file=.env dist/server/src/index.js"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",

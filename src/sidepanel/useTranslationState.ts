@@ -15,12 +15,20 @@ export interface TranslationViewState {
 
 const initialState: TranslationViewState = { session: null, result: null, error: null };
 
-function updateFromMessage(current: TranslationViewState, message: unknown): TranslationViewState {
+export function updateFromMessage(current: TranslationViewState, message: unknown): TranslationViewState {
   const parsed = parseExtensionMessage(message);
 
   switch (parsed.type) {
-    case 'translation/state':
+    case 'translation/state': {
+      if (current.session && !parsed.payload.session) {
+        return {
+          ...current,
+          result: parsed.payload.result ?? current.result,
+        };
+      }
+
       return { session: parsed.payload.session, result: parsed.payload.result, error: parsed.payload.session?.error ?? null };
+    }
     case 'translation/latest':
       return { ...current, result: parsed.payload.result };
     case 'extraction/progress':
@@ -59,6 +67,10 @@ function updateFromMessage(current: TranslationViewState, message: unknown): Tra
     case 'translation/completed':
       return { session: null, result: parsed.payload.result, error: null };
     case 'translation/failed':
+      if (parsed.payload.error.code === 'translation-cancelled') {
+        return { session: null, result: current.result, error: null };
+      }
+
       return {
         ...current,
         error: parsed.payload.error,
@@ -97,4 +109,13 @@ export function useTranslationState(): TranslationViewState {
 
 export function requestTranslationCancellation(sessionId: string): void {
   void chrome.runtime.sendMessage({ type: 'translation/cancel', payload: { sessionId } }).catch(() => undefined);
+}
+
+export async function requestTranslationForActiveTab(): Promise<void> {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id === undefined) {
+    throw new Error('No active browser tab is available.');
+  }
+
+  await chrome.runtime.sendMessage({ type: 'translation/start', payload: { tabId: tab.id } });
 }
